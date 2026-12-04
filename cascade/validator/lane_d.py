@@ -170,6 +170,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
 import math
 import os
 from dataclasses import dataclass
@@ -798,7 +799,13 @@ def _run_gate(cands: list[dict], state: dict, cfg, boundary: int,
             continue
         try:
             cand_rec, king_rec, house_rec = bench.paired(dg, king_d, house_d, suites=suites)
-        except Exception:  # any host failure is infrastructure: hold, never crown
+        except Exception as e:  # any host failure is infrastructure: hold, never crown
+            # Do not swallow it silently: the bench-host error (e.g. LaneDBenchHostError,
+            # which carries the host name, exit code and the tail of the remote stderr)
+            # is the only clue an operator has to why a settlement keeps holding.
+            logging.getLogger(__name__).warning(
+                "lane D gate: %s held (bench_hold) at settlement %s suite %s: %s",
+                dg[:16], int(boundary), suite, e, exc_info=True)
             res = {"outcome": "bench_hold", "session": bench.session_id}
         else:
             res = paired_gate(cand_rec, king_rec, house_rec, suite=suite,
